@@ -1,198 +1,151 @@
-# RogueSide — 2D 俯视角 Roguelike 原型
+# RogueSide
 
-**元气骑士式**俯视角射击 Roguelike，Godot 4.7。
-鼠标瞄准 + 自动瞄准辅助、双武器槽、近战消弹幕、两种敌人、清怪开门推进。
+俯瞰（top-down）2D **动作 Roguelike** 原型，Godot 4.7。
+八方向移动、鼠标瞄准射击、房间图推进、局内外双层成长 —— 移动与攻击手感参照《元气骑士》。
 
-> 📖 **制作方法与模块说明看 [制作指南.md](制作指南.md)**
-> 📝 **你的设计文档在 [Design/](Design/README.md)**（本工程不动它）
+- **3 名角色**：游侠 / 武士 / 法师（各有特质、位移、初始武器、皮肤）
+- **25 把武器**：远程、近战、法杖、弓，附族系专属件（哥布林 / 木乃伊）
+- **六档品质**：普通 / 精良 / 高端 / 史诗 / 传说 / 神话，铁匠只能升到高端
+- **两大关 + Boss**，房间图 = 关卡（`Design` 里的 DAG 落地成代码）
+- **自动验收测试**：29 组 / **3085 项断言 / 0 失败**，一条命令全绿
+
+> 工程内的 `Design/` 是设计权威文件，`scripts/` 与 `scenes/` 是代码事实。
+> 两者冲突时以代码为准（历史裁决见 `规范冲突记录.md`）。
 
 ---
+
+## 技术栈与环境
+
+| 项 | 值 |
+| --- | --- |
+| 引擎 | Godot **4.7**（Forward+） |
+| 主场景 | `res://scenes/main_menu.tscn`（大厅 → 开局） |
+| 基础分辨率 | `640×360` 视口，窗口 `1280×720` |
+| 缩放 | `stretch/mode="viewport"` + `scale_mode="integer"`（禁止分数倍缩放） |
+| 纹理过滤 | 最近邻（`default_texture_filter=0`），像素画不糊 |
+| 自动加载 | `App` → `scripts/app.gd`（存档 / 设置 / 测试环境切换的唯一入口） |
+| 存档 | `user://`；跑测试时 `App.use_test_environment()` 把它重定向到临时文件 |
+| 依赖 | 无第三方插件。字体 Fusion Pixel 12px（OFL-1.1，见 `assets/fonts/`） |
 
 ## 快速开始
 
-### 方式 A：命令行直接玩（最快）
-
 ```powershell
-D:\Godot\Godot.exe --path "D:\Project\Game"
+git clone https://github.com/bdfzzyq-ops/RogueSide.git
+cd RogueSide
+
+godot --path .        # 直接跑游戏
+godot --path . -e     # 用编辑器打开（调参用）
 ```
 
-> 用 `Godot.exe` 而不是 `Godot_console.exe` —— 后者会额外弹一个黑色控制台窗口。
-> 需要看命令行输出（跑测试）时才用 console 版。
-
-### 方式 B：用编辑器打开（调参时用）
-
-```powershell
-D:\Godot\Godot.exe --path "D:\Project\Game" -e
-```
-
-编辑器里选中 `Entities/Player`，检查器里的参数**运行时改动立刻生效**。
-组件（AutoAim / WeaponHolder / DashAbility）的参数也在检查器里，改完即时可试。
-
----
+- 首次被编辑器打开后会生成 `.godot/`（导入缓存，已进 `.gitignore`）。
+- ⚠ **新增 `class_name` 之后必须先让 Godot 扫一次工程**（打开编辑器或跑一次 `--import`），
+  否则 `--headless` 会报 `Could not find type` —— 缓存里没有那个类。
 
 ## 操作
 
-| 按键 | 动作 |
-| --- | --- |
-| `W` `A` `S` `D` / 方向键 | 八向移动（移动方向与瞄准方向**互相独立**） |
-| **鼠标** | 瞄准。附近有敌人时会被**自动瞄准辅助**吸附过去 |
-| **左键** | 射击 / 近战挥砍 |
-| `空格` / `Shift` | 位移（闪现/翻滚，带无敌帧） |
-| `Q` / 滚轮 | 切换武器槽 |
-| `Tab` | **轮换角色**（原型专用，见下） |
-| `R` | 重开一局 |
+可重绑定的 16 个动作（设置界面里可改，支持"恢复默认"）：
 
-### 玩法
+| 动作 | 默认键 | 说明 |
+| --- | --- | --- |
+| 移动 | `W` `A` `S` `D` / 方向键 | 八方向，移动方向与瞄准方向互相独立 |
+| 攻击 `fire` | 鼠标左键 | 射击 / 近战挥砍 |
+| 次要开火 `secondary_fire` | 鼠标右键 | 法球环 / 蓄力类武器的第二形态 |
+| 位移 `dash` | `Space` / `Shift` | 带无敌帧 |
+| 换弹 `reload` | `R` | 弹匣类武器 |
+| 切换武器 `swap_weapon` | `Q` / 滚轮 | 双武器槽 |
+| 交互 / 拾取 `interact` | `F` | 门、箱子、商人、铁匠、祭坛 |
+| 装备 / 背包 `inventory` | `B` | 拖拽整理、悬停看属性 |
+| 丢弃 `drop` | `Q` | **仅在装备栏界面内**生效 |
+| 使用手持物 `use_item` | `Z` | 消耗品 |
+| 暂停 `pause` | `Esc` | 菜单第 4 项 = 重新开始本局 |
+| 开发者模式 `dev_mode` | `F12` | 造敌 / 全量装备 / 跳关 |
 
-清空房间里的敌人 → 四扇门打开 → 走进任意一道门进入下一间。
-房间号越大敌人越多、越硬。死亡后自动重开。
+> `restart` 保留在动作表里但默认无键位（重开走暂停菜单），这样它仍可绑手柄、且不会和 `reload` 抢 `R`。
 
-### 两个角色（按 Tab 切换）
+## 系统一览
 
-| 角色 | 特质 |
-| --- | --- |
-| **游侠** | 无限制，全武器通用，开局手枪 |
-| **武士** | **只能使用近战**；近战**可消弹幕**、伤害更高、移速略高 |
+| 层 | 内容 | 代码入口 |
+| --- | --- | --- |
+| 大厅 | 立绘面板、收藏室、锻造台、商人、抽奖机、祈愿、皮肤选择、设置 | `scripts/ui/lobby.gd`、`scenes/lobby.tscn` |
+| 局内 | 经验 → 升级三选一、装备强化、武器技能、DoT、完美通关 | `scripts/data/run_upgrades.gd` |
+| 关卡 | 房间图（单向 DAG）、小地图、Boss 房、传送门转场 | `scripts/data/room_graph.gd`、`level1.gd` / `level2.gd` |
+| 房间类型 | 战斗 / 精英 / 宝箱 / 休息（锻造）/ 事件（恶魔祭坛）/ 小游戏（老虎机）/ 商店 / Boss | `scripts/data/room_type.gd` |
+| 成长（局外） | 角色 1~4 级固定加成、局外货币、抽奖、收藏统计 | `scripts/data/meta_progress.gd` |
+| 装备 | 套装（含族属伤害管线）、合成、祈愿软保底、装配率 | `scripts/data/armor_set.gd`、`loot_library.gd` |
+| 战斗件 | 血条 / 受击框 / 判定框 / 子弹 / 生成器，敌我隔离靠物理层 | `scripts/combat/` |
+| 表现 | 14 张武器专属弹体贴图、23 套武器攻击音效、BGM、环境粒子、屏外指示器 | `scripts/audio/`、`assets/` |
 
-武士是 Record 02-011 / 02-017 的示范案例：**限制 + 补偿成对出现**，才有辨识度。
-
-> **原型便利说明**：Record 02-010 确认的正式规则是"第二武器槽开局为空"，但那会导致
-> 试玩时按 `Q` 毫无反应、体验不到近战。所以 `GameController` 上留了两个开关：
-> `prototype_second_weapon`（默认 `"katana"`）和 `allow_character_cycle`（默认 `true`）。
-> 正式版把它们改成 `""` 和 `false` 即可，其余代码不用动。
-
----
-
-## 模块划分
-
-**按职责分目录，每个文件只干一件事。** 想改什么先看这张表：
+## 目录结构
 
 ```
 scripts/
-├─ data/          纯数据，不含逻辑
-│   ├─ weapon_data.gd        武器定义（伤害/射速/散布/近战范围/前摇后摇…）
-│   ├─ weapon_library.gd     武器库：改数值只来这里
-│   └─ character_data.gd     角色定义（特质/位移数值/初始武器）+ 角色库
-│
-├─ combat/        战斗基础件，玩家和敌人共用
-│   ├─ health.gd             血量 + 无敌帧 + 伤害倍率（减伤）
-│   ├─ hurtbox.gd            受击框（挨打的靶子）
-│   ├─ hitbox.gd             近战判定框（判定帧内才结算）
-│   ├─ bullet.gd             子弹
-│   └─ bullet_spawner.gd     子弹生成的唯一入口
-│
-├─ components/    可装配到角色身上的组件，参数在检查器里可调
-│   ├─ auto_aim.gd           自动瞄准辅助
-│   ├─ weapon_holder.gd      武器槽 + 开火 + 近战时序
-│   └─ dash_ability.gd       位移技能 + 无敌窗口
-│
-├─ actors/        具体角色
-│   ├─ player.gd             玩家：只负责移动 + 状态机 + 接线
-│   ├─ enemy_base.gd         敌人基类：状态机 + 感知 + 移动
-│   ├─ enemy_melee.gd        近战冲锋兵（只覆写 2 个函数）
-│   └─ enemy_ranged.gd       远程射手（只覆写 3 个函数）
-│
-├─ level/
-│   ├─ game.gd               关卡主控：房间生成 / 开门 / 推进 / 镜头
-│   └─ arena_floor.gd        地面网格（没它俯视角会"感觉不到自己在动"）
-│
-└─ ui/
-    ├─ hud.gd                血量 / 武器 / 进度 / 准星
-    └─ offscreen_indicator.gd 屏外敌人指示器（小视口的必备品）
-
-scenes/       main / player / enemy_melee / enemy_ranged / bullet
-assets/fonts/ 点阵像素字体（Fusion Pixel 12px，OFL-1.1）+ 许可证
-tests/        auto_test（91 项验收） / preview_shot（截图）
-screenshots/  截图存放（有 .gdignore，不会被导入）
-Design/       你的设计文档
+├─ actors/       玩家 / 敌人基类 / 各族敌人 / Boss
+├─ combat/       血量、受击框、判定框、子弹、子弹生成器
+├─ components/   自动瞄准、武器槽、位移技能（检查器可调）
+├─ data/         纯数据：武器库、角色、敌人、装备、关卡、房图、经济、存档
+├─ level/        关卡主控、地面网格、镜头
+├─ audio/        BGM / 音效调度
+└─ ui/           大厅、HUD、背包、锻造、商店、抽奖、皮肤、结算…
+scenes/          所有 .tscn（main_menu / lobby / main / 各屏 / 敌人 / 子弹）
+tests/
+├─ auto_test.tscn         无头验收测试入口
+├─ groups/g01…g29_*.gd    29 组断言
+└─ test_base.gd           公共断言基础设施
+assets/          sprites / tiles / audio / fonts / fx（见 assets/README.md 的接口契约）
+Design/          设计权威文件（需求、数值方向、问题清单）
+.team/           开发协作层：任务板、决策记录、事实快照、交接卡
 ```
-
-### 三个关键的分层决定
-
-1. **攻击参数全部由 `WeaponData` 驱动**，不写死在玩家脚本里。
-   否则每加一把武器都要改 `player.gd`，加到第五把就没人敢动了。
-2. **敌我隔离靠物理层，不写 `if` 判断**。
-   玩家子弹的 mask 只含 EnemyHurtbox，敌方子弹只含 PlayerHurtbox —— 天然打不到自己人。
-3. **角色能力分三层**：特质（先天固有）/ 主动技能 / 被动（分阶段解锁）。
-   混成一个列表会让"武士只能用近战"这种**限制**被当成可解锁对象，设计上自相矛盾（Record 02-017）。
-
----
-
-## 美术规范对接状态
-
-《美术规范》已在工程内：**[美术规范.md](美术规范.md)**。
-冲突的处理原则和逐条裁决见 **[规范冲突记录.md](规范冲突记录.md)** ——
-一句话：**用户的目标 > 规范；规范给的"手段"可以修正**。
-
-| 规范要求 | 状态 |
-| --- | --- |
-| 基座 640×360、`aspect=keep` | ✅ |
-| `scale_mode = "integer"`（禁止分数倍缩放） | ✅ |
-| `default_texture_filter = 0`（最近邻） | ✅ |
-| `stretch/mode = "viewport"` | ✅ |
-| **§4.1 镜头 `zoom` 必须是整数（推荐 1.0）** | ✅ **`zoom = (1, 1)`** ⇒ 1 世界单位 = 1 画布像素，无任何重采样 |
-| 中文字体用点阵像素字体 | ✅ Fusion Pixel 12px，导入设置已关抗锯齿 |
-| 字号只有 12 / 24 两档 | ✅ HUD 用 12 / 24 |
-| 屏幕安全边距 16px | ✅ |
-| 血格 12×12、间距 3、1px 描边；冷却条 88×6 | ✅ |
-| 文字位置取整（`roundf`） | ✅ |
-| 描边 `#0B0E17`（禁止纯黑）、调色板 24 色 | ✅ 收敛到 `scripts/data/palette.gd` 单点取色 |
-| §三 物件尺寸表 | ✅ 画布 48×48 / 角色 **36px 预算** / 判定 **28px**（r=14）/ 物理体 **22px**（r=11）/ 杂兵 33、27 / 近战范围 68 / 掩体 64、96 |
-| §3.1 判定圆心在**节点原点**、形状是圆 | ✅ |
-| **§4.2 可视范围 640×360 世界单位** | ✅ 房间 864×544（27×17 格 @32），相机小幅滚动 |
-| 地砖 32×32 | ✅ 素材已重出 32×32，`TILE = 32` |
-| 脚下阴影 | ✅ 角色与敌人都有 |
-| 掩体顶面更亮 | ✅ 由 `tile_crate.png` / `tile_wall.png` 贴图提供 |
-| §五 信息载体豁免 | ✅ 只对视觉做 `1/zoom` 反向补偿（`zoom = 1.0` 时本条不触发）|
-| §八 玩家 `fire` / `melee` 动画 | ⚠ 素材尚无，见下 |
-| §三 素材实际绘制尺寸 | ⚠ **待美术重出**，见下 |
-
-**素材已全部接入代码**：角色/敌人/子弹/地砖/特效/准星。接口契约见
-[assets/README.md](assets/README.md) —— 尺寸、命名、动画名、每个素材接在哪个节点，
-以及"改素材时要同步改哪里"。
-
-> ⚠ **待美术重出（程序侧不做任何缩放）**：`zoom = 1.0` 之后素材画多少像素就是多少屏幕像素。
-> 按 §三 预算核对，按**本体口径**核对：`spr_player` 本体 ≈36~37px（含阴影 40、union 42；应 36）、近战本体 35px（应 ≤36）、
-> 子弹 16px（应 12）。程序一律按 `scale = 1.0` 原尺寸放置 —— 缩放会破坏像素完美。
-> 过渡期判定（28）与视觉本体（≈36~37）之比 ≈76.7%，接近规范意图 78%。清单见
-> [规范冲突记录.md](规范冲突记录.md) 第三节。
-
-> ⚠ **24px 正文在 360 高的视口里占 6.7%，HUD 看起来偏大** —— 这是照规范执行的。
-> 觉得占地方就把 `scripts/ui/hud.gd` 的 `SIZE_BODY` 改成 `12`。
 
 ## 跑自动测试
 
 ```powershell
-D:\Godot\Godot_console.exe --headless --path "D:\Project\Game" res://tests\auto_test.tscn
+# 全量（29 组 / 3085 项）
+godot --headless --path . res://tests/auto_test.tscn
+
+# 只跑一组（组 id = tests/groups/*.gd 的 GROUP_ID）
+godot --headless --path . res://tests/auto_test.tscn -- --group=g09_shop_boss_waves
 ```
 
-退出码 `0` = 全部通过，`1` = 有失败。当前 **91 项**，覆盖：
-八向移动与对角线速度、自动瞄准的吸附与锥角/半径边界、射速限制、
-子弹命中与撞墙、敌我隔离、近战单次结算（回归）、武士消弹幕、
-角色特质限制换武器、位移无敌窗口与减伤、敌人追击/警戒/远程走位、
-清怪开门、死亡重开。
+退出码 `0` = 全绿，`1` = 有失败。最后一次权威全量基线：**检查 3085 项，失败 0 项**。
 
-> 游戏 bug 大量集中在**时序**上，而时序错误读代码看不出来。
-> 之前横版时期"一次挥砍结算十几次伤害"就是这套测试抓出来的。
+几个踩过的坑，改代码前值得知道：
 
-## 拍截图
+1. **测试是顺序共享状态的**（同一棵场景树、同一局游戏）⇒ 单独跑某一组时，前面组的副作用不会发生，
+   依赖前置状态的组可能单独跑不过。定位回归要跑全量。
+2. **改完 `.gd` 先过 `--check-only --script res://...`** 再跑全量。一个 parse error 会让场景加载失败、
+   `quit()` 不执行 ⇒ 进程挂住、零输出。（`Identifier not found: App` 是 `--script` 通道不注册 autoload 的已知假报）
+3. **同一时刻只跑一个 Godot 实例**：两个实例会抢同一份 `user://_test_*.tres`。
+4. **输出不要经管道过滤**（`| Select-String` 之类会缓冲）⇒ 卡住时看不到任何进度。重定向到文件再读。
 
-```powershell
-D:\Godot\Godot_console.exe --path "D:\Project\Game" res://tests/preview_shot.tscn
-```
+## 像素美术契约（代码按此消费素材，程序侧不做缩放）
 
-输出 `screenshots/preview.png`。用 Godot 自己截视口，不受 Windows DPI 缩放影响。
-
----
-
-## 调参入口
-
-| 想改什么 | 去哪里 |
+| 项 | 约定 |
 | --- | --- |
-| 移动手感 | `Entities/Player` 的 `max_speed` / `accel` / `friction` |
-| 自动瞄准 | `Player/AutoAim` 的 `radius` / `max_angle_deg` / `strength` |
-| 位移 | `CharacterData` 的 `dash_*`（角色级，不在组件上） |
-| 武器数值 | `scripts/data/weapon_library.gd` |
-| 敌人难度 | `scenes/enemy_melee.tscn` / `enemy_ranged.tscn` 上的 `@export` |
-| 房间大小 / 敌人数量曲线 | `scripts/level/game.gd` 顶部常量与 `_spawn_enemies()` |
-| 角色特质 | `scripts/data/character_data.gd` 的 `_ranger()` / `_samurai()` |
+| 画布 / 视口 | 640×360，`zoom = (1, 1)` ⇒ 1 世界单位 = 1 画布像素 |
+| 地砖 | 32×32；房间 864×544（27×17 格） |
+| 角色本体 | **36px 预算**（判定圆 r=14 = 28px，物理体 r=11 = 22px） |
+| 杂兵 | 33 / 27px；近战范围 68；掩体 64 / 96 |
+| 字体 | Fusion Pixel 12px，字号只有 12 / 24 两档；文字位置取整 |
+| 取色 | 收敛到 `scripts/data/palette.gd` 单点，描边 `#0B0E17`（禁纯黑） |
+
+素材尺寸、命名、动画帧名与"接在哪个节点"的完整契约见 [`assets/README.md`](assets/README.md) ——
+改素材前先读它，否则会破坏像素完美。
+
+## 文档索引
+
+| 想了解 | 看 |
+| --- | --- |
+| 怎么从零搭这套模块 | [制作指南.md](制作指南.md) |
+| 需求 / 玩法规则 / 数值方向 | [Design/](Design/00-索引.md) |
+| 美术尺寸与调色板 | [美术规范.md](美术规范.md) |
+| 规范与实现的冲突怎么裁决的 | [规范冲突记录.md](规范冲突记录.md) |
+| 武器 / 装备数值速查 | [武器与装备速查.md](武器与装备速查.md) |
+| 进度与路线 | [制作路线图与进度.md](制作路线图与进度.md) |
+| Steam 上架注意项 | [Steam上架注意清单.md](Steam上架注意清单.md) |
+| 跨会话协作、决策台账 D-001… | [.team/](.team/STATE.md)（开发过程记录，读游戏不需要） |
+
+## 已知限制
+
+- `build/`（Windows 试玩包，exe 118 MB + zip）**未入库**：需要出包时用工程自带的 `export_presets.cfg` 本地导出。
+- 本仓库未附许可证文件；如需对外授权，请自行添加 `LICENSE`。
+- `.team/` 与 `Design/` 是开发过程的原始记录（含历史漂移与已结案争论），按"留档不删"保留。
