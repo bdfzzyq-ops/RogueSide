@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tests/preview_code2_shot.gd" id="1_code2"]
+
+[node name="PreviewCode2Shot" type="Node"]
+script = ExtResource("1_code2")

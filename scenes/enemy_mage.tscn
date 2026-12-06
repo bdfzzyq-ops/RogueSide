@@ -1,0 +1,85 @@
+[gd_scene load_steps=9 format=3]
+
+; ============================================================================
+; 哥布林法师（`Design/14 §8` · `task-47`）
+; ============================================================================
+; 【从哪来】同 `enemy_shaman.tscn`：由 `enemy_ranged.tscn` 派生、**节点结构一致**、
+; 只换根脚本为 `enemy_mage.gd`（它需要 `Telegraph` 画预警线、`AimPivot/Barrel` 做法杖）。
+;
+; 【为什么必须单独一个场景】见 `enemy_shaman.tscn` 的说明：复用 `enemy_ranged.tscn`
+; 会生成 `EnemyRanged` 节点 ⇒ 法师的蓄力/光束 AI 一行都不跑。
+;
+; ⚠ `Telegraph.width = 12.0`：**预警线宽 = 光束视觉宽 12**（`Design/14 §4.1` 明文
+;「光束宽度与预警线宽度一致」）；脚本 `_ready()` 也会按 `telegraph_width` 再写一次。
+
+[ext_resource type="Script" path="res://scripts/actors/enemy_mage.gd" id="1_enemy"]
+[ext_resource type="Script" path="res://scripts/combat/health.gd" id="2_health"]
+[ext_resource type="Script" path="res://scripts/combat/hurtbox.gd" id="3_hurtbox"]
+[ext_resource type="PackedScene" path="res://scenes/bullet.tscn" id="4_bullet"]
+[ext_resource type="SpriteFrames" path="res://assets/sprites/enemy_ranged_frames.tres" id="5_frames"]
+[ext_resource type="Script" path="res://scripts/components/visual_height.gd" id="6_vheight"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_body"]
+radius = 12.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_hurt"]
+radius = 13.0
+
+[node name="EnemyMage" type="CharacterBody2D" groups=["enemy_ranged"]]
+collision_layer = 4
+collision_mask = 3
+motion_mode = 1
+script = ExtResource("1_enemy")
+muzzle_offset = 21.0
+bullet_scene = ExtResource("4_bullet")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_body")
+
+[node name="Health" type="Node" parent="."]
+script = ExtResource("2_health")
+max_health = 5
+
+[node name="Hurtbox" type="Area2D" parent="."]
+collision_layer = 64
+collision_mask = 0
+monitoring = false
+script = ExtResource("3_hurtbox")
+health = NodePath("../Health")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Hurtbox"]
+shape = SubResource("CircleShape2D_hurt")
+
+[node name="Visual" type="Node2D" parent="."]
+
+[node name="Shadow" type="Polygon2D" parent="Visual"]
+position = Vector2(0, 15)
+color = Color(0.0431, 0.0549, 0.0902, 0.55)
+polygon = PackedVector2Array(14, 0, 12.1, 2.3, 7, 3.9, 0, 4.5, -7, 3.9, -12.1, 2.3, -14, 0, -12.1, -2.3, -7, -3.9, 0, -4.5, 7, -3.9, 12.1, -2.3)
+
+[node name="Body" type="AnimatedSprite2D" parent="Visual"]
+sprite_frames = ExtResource("5_frames")
+animation = &"idle"
+autoplay = "idle"
+
+; 【P-01 视觉高度轴】见 visual_height.gd 的头注释。
+[node name="VisualHeight" type="Node" parent="."]
+script = ExtResource("6_vheight")
+
+[node name="AimPivot" type="Node2D" parent="."]
+
+[node name="Barrel" type="Polygon2D" parent="AimPivot"]
+color = Color(0.2902, 0.3294, 0.4549, 1)
+polygon = PackedVector2Array(10, -4, 28, -4, 28, 4, 10, 4)
+
+; 预警线：**宽 12 = 光束视觉宽**（`Design/14 §4.1`）；蓄力期**实时跟随玩家**。
+[node name="Telegraph" type="Line2D" parent="."]
+visible = false
+width = 12.0
+default_color = Color(1, 0.4196, 0.1725, 0.75)
+points = PackedVector2Array(0, 0, 300, 0)
+
+[node name="SightCheck" type="RayCast2D" parent="."]
+target_position = Vector2(0, 300)
+collision_mask = 1
+collide_with_areas = false

@@ -1,0 +1,25 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/bullet.gd" id="1_bullet"]
+[ext_resource type="Texture2D" path="res://assets/sprites/spr_bullet_player.png" id="2_player"]
+[ext_resource type="Texture2D" path="res://assets/sprites/spr_bullet_enemy.png" id="3_enemy"]
+
+; 《美术规范》§三：子弹视觉 8~12px；§13.3 定碰撞体 12×8。
+; 【实测口径（T4/C20 重出之后）】素材 `spr_bullet_*.png` 的**画布是 12×12**，程序按 1:1 显示
+;（不缩放，保持像素完美）。⚠ **16×16 是旧值**（`美术规范 §7.6.9` 记的 "16×16 → 12×12" 就是这次重出）；
+; 判定仍是下面的 `RectangleShape2D size = Vector2(12, 8)`（这条一直是对的）。
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_bullet"]
+size = Vector2(12, 8)
+
+[node name="Bullet" type="Area2D"]
+collision_layer = 8
+collision_mask = 65
+script = ExtResource("1_bullet")
+player_texture = ExtResource("2_player")
+enemy_texture = ExtResource("3_enemy")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("RectangleShape2D_bullet")
+
+[node name="Visual" type="Sprite2D" parent="."]
+texture = ExtResource("2_player")

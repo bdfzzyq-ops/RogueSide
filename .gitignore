@@ -1,0 +1,30 @@
+# ============================================================
+# RogueSide · Godot 4.7 工程忽略规则
+# 维护：lead。改动前先读 .team/HANDOFF.md
+# ============================================================
+
+# ---- 密钥（绝不提交）----
+.env.local
+.env
+AI-raw/
+
+# ---- Godot：导入缓存 / 导出产物 / 日志 ----
+.godot/
+build/
+*.translation
+export_presets.cfg.bak
+
+# ---- 测试与工具日志（单文件可达 20MB+，不进仓库）----
+.team/tools/*.log
+*.log
+
+# ---- 临时文件 ----
+*.tmp
+*.temp
+*.swp
+*~
+
+# ---- 操作系统垃圾 ----
+Thumbs.db
+desktop.ini
+.DS_Store

@@ -1,0 +1,106 @@
+
+# ================================================================ ⑯ 武器品质升级（`D-246`）
+## 用户 2026-10-23：「角色的初始武器目前统一为粗糙品质，可以在第一大关的休息区升级为高端品质」
+## ⇒ 品质只加伤害（倍率 1.00 / 1.10 / 1.25 / 1.50），升一次直接到「高端」（`QUALITY_CAP`），
+##   价格 `Economy.WEAPON_UPGRADE_GOLD_BASE = 25` × 关卡系数（自定值，`Q42`）。
+func _test_weapon_quality_upgrade() -> void:
+	print("[D-246 ⑯ 武器品质：粗糙 / 普通 / 精良 / 高端]")
+	await _start_run_quiet()
+
+	# ① 数据层：四档名称 + 倍率 + 上限
+	var names: Array = WeaponLibrary.QUALITY_NAMES
+	var mults: Array = WeaponLibrary.QUALITY_DAMAGE_MULT
+	_check("⑯ 武器品质四档 = 粗糙 / 普通 / 精良 / 高端（`D-246`）",
+		names.size() == 4 and String(names[0]) == "粗糙" and String(names[1]) == "普通"
+			and String(names[2]) == "精良" and String(names[3]) == "高端",
+		str(names))
+	_check("⑯ 伤害倍率 = 1.00 / 1.10 / 1.25 / 1.50，上限 = 高端（3）",
+		is_equal_approx(float(mults[0]), 1.00) and is_equal_approx(float(mults[1]), 1.10)
+			and is_equal_approx(float(mults[2]), 1.25) and is_equal_approx(float(mults[3]), 1.50)
+			and WeaponLibrary.QUALITY_CAP == 3,
+		"%s · cap=%d" % [str(mults), WeaponLibrary.QUALITY_CAP])
+	_check("⑯ `quality_name()` / `quality_mult()` 越界夹取（不崩）",
+		WeaponLibrary.quality_name(9) == "高端" and WeaponLibrary.quality_name(-3) == "粗糙"
+			and is_equal_approx(WeaponLibrary.quality_mult(9), 1.50)
+			and is_equal_approx(WeaponLibrary.quality_mult(-1), 1.00))
+	_check("⑯ 新造出来的武器一律「粗糙」（quality == 0）",
+		WeaponLibrary.create("pistol").quality == 0
+			and WeaponLibrary.create("katana").quality == 0)
+
+	# ② 品质真的进伤害式：近战走 `melee_damage_of()`，远程在开火处乘（源码钉子）
+	var katana := WeaponLibrary.create("katana")
+	var dmg_q0 := player.melee_damage_of(katana)
+	katana.quality = WeaponLibrary.QUALITY_CAP
+	var dmg_q3 := player.melee_damage_of(katana)
+	_check("⑯ 近战伤害吃品质：粗糙 %d ⇒ 高端 %d（×1.50）" % [dmg_q0, dmg_q3],
+		dmg_q3 == int(round(float(dmg_q0) * 1.50)) and dmg_q3 > dmg_q0,
+		"q0=%d q3=%d" % [dmg_q0, dmg_q3])
+	# ⛔ 不改共享 `WeaponData.damage`：只乘在伤害式里 ⇒ 把品质调回来伤害也跟着回
+	katana.quality = 0
+	_check("⑯ 品质只影响伤害式，⛔ 不改 `WeaponData.damage`（调回粗糙伤害也回）",
+		player.melee_damage_of(katana) == dmg_q0
+			and katana.damage == WeaponLibrary.create("katana").damage)
+	var wh_src := FileAccess.get_file_as_string("res://scripts/components/weapon_holder.gd")
+	_check("⑯ 远程伤害也吃品质（`weapon_holder.gd` 开火处乘 `quality_mult(w.quality)`）",
+		wh_src.contains("ranged_damage_mult * WeaponLibrary.quality_mult(w.quality)"))
+
+	# ③ 升级交易：唯一入口 `try_upgrade_weapon()`，界面不碰钱
+	player.weapons.equip(0, WeaponLibrary.create("pistol"))
+	player.weapons.weapons[1] = null
+	var cost := main.weapon_upgrade_cost()
+	_check("⑯ 升级价 = `WEAPON_UPGRADE_GOLD_BASE` × 关卡系数（第 1 关 = %d）" % cost,
+		cost == Economy.scale(Economy.WEAPON_UPGRADE_GOLD_BASE, main.current_stage()),
+		"cost=%d" % cost)
+
+	main.run_gold = cost - 1
+	var r_gold := main.try_upgrade_weapon(0)
+	_check("⑯ 金币不足 ⇒ `gold` + `shortfall`，且不扣钱不升级",
+		String(r_gold.get("reason", "")) == "gold"
+			and int(r_gold.get("shortfall", -1)) == 1
+			and main.run_gold == cost - 1
+			and player.weapons.weapons[0].quality == 0,
+		"res=%s gold=%d" % [str(r_gold), main.run_gold])
+
+	main.run_gold = cost + 5
+	var r_empty := main.try_upgrade_weapon(1)
+	_check("⑯ 空武器槽 ⇒ `empty`，不扣钱",
+		String(r_empty.get("reason", "")) == "empty" and main.run_gold == cost + 5,
+		"res=%s gold=%d" % [str(r_empty), main.run_gold])
+
+	var r_ok := main.try_upgrade_weapon(0)
+	_check("⑯ 升级成功 ⇒ 粗糙直接到高端（`QUALITY_CAP`）+ 扣 %d 金币" % cost,
+		bool(r_ok.get("ok", false)) and int(r_ok.get("quality", -1)) == WeaponLibrary.QUALITY_CAP
+			and player.weapons.weapons[0].quality == WeaponLibrary.QUALITY_CAP
+			and main.run_gold == 5,
+		"res=%s gold=%d quality=%d" % [str(r_ok), main.run_gold, player.weapons.weapons[0].quality])
+
+	var r_max := main.try_upgrade_weapon(0)
+	_check("⑯ 已是高端 ⇒ `maxed`，不重复扣钱",
+		String(r_max.get("reason", "")) == "maxed" and main.run_gold == 5,
+		"res=%s gold=%d" % [str(r_max), main.run_gold])
+
+	var r_bad := main.try_upgrade_weapon(9)
+	_check("⑯ 越界槽位 ⇒ `invalid`（⛔ 下标越界崩）",
+		String(r_bad.get("reason", "")) == "invalid")
+
+	# ④ UI：升级页两个武器槽按钮，点了走 host（界面自己不改钱）
+	main.open_forge()
+	await _wait(2)
+	if main.forge_screen != null and is_instance_valid(main.forge_screen):
+		main.forge_screen._set_tab(1)
+		await _wait(2)
+		var btn := main.forge_screen.find_child("WeaponSlot0", true, false) as Button
+		_check("⑯ 升级页的武器槽按钮在（`WeaponSlot0`）", btn != null and not btn.disabled)
+		player.weapons.weapons[0].quality = 0
+		main.run_gold = cost
+		if btn != null and not btn.disabled:
+			btn.pressed.emit()
+			await _wait(2)
+		_check("⑯ 点按钮 ⇒ 走 `try_upgrade_weapon()` 真的升级（界面不碰钱）",
+			player.weapons.weapons[0].quality == WeaponLibrary.QUALITY_CAP
+				and main.run_gold == 0,
+			"quality=%d gold=%d" % [player.weapons.weapons[0].quality, main.run_gold])
+		main.close_forge()
+		await _wait(2)
+	else:
+		_check("⑯ 铁匠界面打开失败（前置）", false)

@@ -1,0 +1,179 @@
+[gd_scene load_steps=18 format=3]
+
+[ext_resource type="Script" path="res://scripts/actors/player.gd" id="1_player"]
+[ext_resource type="Script" path="res://scripts/combat/health.gd" id="2_health"]
+[ext_resource type="Script" path="res://scripts/combat/hurtbox.gd" id="3_hurtbox"]
+[ext_resource type="Script" path="res://scripts/combat/hitbox.gd" id="4_hitbox"]
+[ext_resource type="Script" path="res://scripts/components/auto_aim.gd" id="5_autoaim"]
+[ext_resource type="Script" path="res://scripts/components/weapon_holder.gd" id="6_weapons"]
+[ext_resource type="Script" path="res://scripts/components/dash_ability.gd" id="7_dash"]
+[ext_resource type="PackedScene" path="res://scenes/bullet.tscn" id="8_bullet"]
+[ext_resource type="SpriteFrames" path="res://assets/sprites/player_frames.tres" id="9_frames"]
+[ext_resource type="Texture2D" path="res://assets/ui/ui_target_marker.png" id="10_marker"]
+[ext_resource type="Script" path="res://scripts/components/visual_height.gd" id="11_vheight"]
+[ext_resource type="Texture2D" path="res://assets/sprites/weapon_katana_held.png" id="12_katana_held"]
+[ext_resource type="Script" path="res://scripts/components/loadout.gd" id="13_loadout"]
+[ext_resource type="Script" path="res://scripts/components/inventory.gd" id="14_inventory"]
+[ext_resource type="Texture2D" path="res://assets/sprites/spr_player_8dir.png" id="15_8dir"]
+
+; 【task-32 / Q1（A1）：玩家族放大到 56px 视觉高】
+; 画布 64×64（旧 48×48）、角色实占高 **56px**（旧 42）、**脚底贴画布底边**、水平居中。
+; 《美术规范》§4.1：zoom = 1.0 ⇒ 1 世界单位 = 1 源像素，所有数值直接就是画布像素。
+; 《美术规范》§3.1：判定圆**圆心落在节点原点上**（不是脚下偏移）。
+; 判定 = 视觉的 78% = **44px ⇒ 半径 22**（旧 28px ⇒ 半径 14）；物理体半径 22 → **34px ⇒ 半径 17**（旧 11）。
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_body"]
+radius = 17.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_hurt"]
+radius = 22.0
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_melee"]
+radius = 45.0
+
+[node name="Player" type="CharacterBody2D" groups=["player"]]
+collision_layer = 2
+collision_mask = 5
+motion_mode = 1
+script = ExtResource("1_player")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_body")
+
+[node name="Health" type="Node" parent="."]
+script = ExtResource("2_health")
+max_health = 6
+invincible_time = 0.5
+
+[node name="Hurtbox" type="Area2D" parent="."]
+collision_layer = 32
+collision_mask = 0
+monitoring = false
+script = ExtResource("3_hurtbox")
+health = NodePath("../Health")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="Hurtbox"]
+shape = SubResource("CircleShape2D_hurt")
+
+[node name="Visual" type="Node2D" parent="."]
+
+; 脚下阴影：《美术规范》§七-2。压在角色下缘附近，才读得出"影子在脚下"而不是"描边"。
+; 【task-32 / Q1（A1）】画布 48→64、角色 42→56 ⇒ 脚底从 +21 挪到 **+32**，所以 `position.y` 19→**28**；
+; 影子顶点同步放大到 **rx27 / ry9**（旧 rx17 / ry5.8，按 27/17 与 9/5.8 等比缩放）。
+; ⚠ `offset (4,7)` 与两层曲线（`visual_height.gd`）**没动**。
+[node name="Shadow" type="Polygon2D" parent="Visual"]
+position = Vector2(0, 28)
+color = Color(0.0431, 0.0549, 0.0902, 0.55)
+polygon = PackedVector2Array(27, 0, 23.35, 4.5, 13.5, 7.76, 0, 9, -13.5, 7.76, -23.35, 4.5, -27, 0, -23.35, -4.5, -13.5, -7.76, 0, -9, 13.5, -7.76, 23.35, -4.5)
+
+; 【task-32 / Q1】8 方向朝向图集：512×64 = **8 帧 × 64×64**，帧序（实测）见
+; `player.gd::DIR_SECTOR_TO_FRAME` 的说明。`centered = true` + 64 画布 ⇒ 底边在原点下方 +32
+;（素材"脚底贴底边"）⇒ 与 `Shadow.position.y = 28` 对齐。
+; ⚠ 它与 `Visual/Body`（14 帧动画集）**互斥显示**：`PlayerController.use_8dir_art = true` 时
+;    Body 隐藏、本节点显示（见 `_apply_art_mode()`）。**Body 与 `player_frames.tres` 保留不删** ——
+;    walk/fire/melee/hurt/dead 等 14 帧动画仍由它承载（多条断言钉着它）。
+; ⚠ 它也要被视觉高度轴抬起 ⇒ `player.gd::_ready()` 把它加进 `visual_height.lift_paths`。
+[node name="DirSprite" type="Sprite2D" parent="Visual"]
+texture = ExtResource("15_8dir")
+hframes = 8
+
+; 【task-33 / R1】动作动画帧表（`anim_<动作>.png`，横向、每帧 64×64、帧序=播放顺序）。
+; ⚠ **贴图与帧数都在运行时装**（`player.gd::_update_action_anim()`）：
+;   ① 素材是**陆续到货**的 ⇒ 写死在场景里会在缺图时报错；代码里按路径惰性加载、缺图回退静态 8 方向帧；
+;   ② 帧数**不写死**，一律 `texture.width / 64`（素材可能从 4 帧变 6 帧）。
+; ⚠ 显示优先级（见 `_apply_art_mode()`）：**动作动画（仅朝南）> 8 方向静态帧 > 旧 14 帧动画**；
+;   `set_8dir_art(false)` 时三者一起回滚到旧表现（`Body`）。
+; ⚠ 武器**不在帧里**（素材空手）—— 武器仍挂 `AimPivot`（《美术规范》§7.8.2）。
+[node name="AnimSprite" type="Sprite2D" parent="Visual"]
+visible = false
+
+; 《美术规范》§十 / §10.1：48×48 画布，centered = true，offset = (0,0)。
+; 按 1:1 放置（scale = 1.0）—— 这是唯一能保持像素完美的做法。
+; ⚠ 【task-32】这张 48×48 的旧图集（672×48，14 帧）现在**只作动画层**（`use_8dir_art` 打开时隐藏）。
+;    它的帧尺寸**没有改**：改成 64 会立刻让 `player_frames.tres` 的 14 个 region 全部失配，
+;    而新 14 帧图集属另一片（组长路线图里的后续任务）⇒ 本任务**不动它**。
+; ⚠ 当前素材在格子里画了 42px（规范要求 36px），所以角色实际占屏 11.7% 而非 10.0%。
+;    素材重出到 36px 后，本节点不需要改任何东西。
+[node name="Body" type="AnimatedSprite2D" parent="Visual"]
+sprite_frames = ExtResource("9_frames")
+animation = &"idle"
+autoplay = "idle"
+
+; 【P-01 视觉高度轴】挂在这里而不是 Visual 里面 —— 它要同时读写
+; 兄弟节点 Visual/Body（上移）与 Visual/Shadow（留地面、随高度缩小变淡）。
+; ⚠ 绝不改 Actor 或 Visual 的 position.y：y_sort 按节点自身 Y 排序，
+;    动了会同时改坏排序与逻辑位置。详见 visual_height.gd 的头注释。
+[node name="VisualHeight" type="Node" parent="."]
+script = ExtResource("11_vheight")
+
+[node name="AimPivot" type="Node2D" parent="."]
+
+; 《美术规范》§10.2：枪身从中心向外 8~22px，支点居中（旋转绕节点原点做）
+[node name="Gun" type="Polygon2D" parent="AimPivot"]
+color = Color(0.2902, 0.3294, 0.4549, 1)
+polygon = PackedVector2Array(8, -4, 22, -4, 22, 4, 8, 4)
+
+[node name="MeleeArc" type="Polygon2D" parent="AimPivot"]
+visible = false
+color = Color(0.6078, 0.8627, 1, 0.5)
+polygon = PackedVector2Array(68, 0, 34, 59, -34, 59, -68, 0, -34, -59, 34, -59)
+
+; 【task-11 / 《美术规范》§7.8.2】手持武士刀：与 `AimPivot/Gun` **互斥**（近战显示刀、远程显示枪）。
+; 挂点口径：素材画布 40×8、挂点 = 画布内 **(8,4)**（缠柄中心）⇒ `centered = false` +
+; `offset = (−8, −4)` 把 (8,4) 挪到节点原点；刀尖朝 +X（与 AimPivot 的本地 +X 一致），
+; 挂点→刀尖 +29px，与枪的 `muzzle_offset = 30` 同档。
+; 贴图写死在场景里（美术目前只交付了武士刀这一张），**切换可见性由 `player.gd` 按 id 查表决定**。
+; ⚠ 绝不许把武器画进角色帧（会随 `Body` 一起上抛，而枪/刀必须挂在 `AimPivot` 上）。
+[node name="HeldWeapon" type="Sprite2D" parent="AimPivot"]
+visible = false
+centered = false
+offset = Vector2(-8, -4)
+texture = ExtResource("12_katana_held")
+
+[node name="MeleeHitbox" type="Area2D" parent="AimPivot"]
+collision_layer = 8
+collision_mask = 64
+monitorable = false
+script = ExtResource("4_hitbox")
+damage = 4
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="AimPivot/MeleeHitbox"]
+position = Vector2(26, 0)
+shape = SubResource("CircleShape2D_melee")
+
+[node name="AimLine" type="Line2D" parent="."]
+width = 1.5
+default_color = Color(1, 1, 1, 0.16)
+points = PackedVector2Array(0, 0, 120, 0)
+
+[node name="TargetMarker" type="Sprite2D" parent="."]
+visible = false
+modulate = Color(1, 0.6902, 0.2275, 0.85)
+texture = ExtResource("10_marker")
+
+[node name="AutoAim" type="Node" parent="."]
+script = ExtResource("5_autoaim")
+
+[node name="WeaponHolder" type="Node" parent="."]
+script = ExtResource("6_weapons")
+; 【2026-10-09 组长裁定】22.0 → **30.0**：`weapon_holder.gd:32` 的默认值本来就是 30，
+; 场景这里的 22 是历史覆盖，而 `player.tscn` 里手持刀的注释写"与枪的 muzzle_offset = 30 同档"
+; ⇒ 注释与实值矛盾，也正是"持刀比持枪长 7px"的来源。选 30（不是 22）：
+; 这套武器视觉族的长度口径本就按 30 设计，且刀不是判定基准（`melee_range=68` 由 MeleeArc 外弧决定，C30 已钉死）。
+; 副作用：枪口闪光与子弹出膛点**前移 8px**（22 → 30），已由 `auto_test.gd::_test_muzzle_offset_30` 守住。
+muzzle_offset = 30.0
+bullet_scene = ExtResource("8_bullet")
+
+[node name="DashAbility" type="Node" parent="."]
+script = ExtResource("7_dash")
+
+; 【task-13 / C27】装备栏（16 槽）与背包（**25 格**，`D-65`）的**运行时容器**。
+; 挂成玩家的子节点（而不是 autoload / 单例）：它们的数据**属于这一局的这个玩家**
+;（`Design/02-019 §⑦`：本轮不进存档），场景销毁即随之销毁，天然不会跨局串味。
+; ⚠ 13 个部位槽 + 手持物在这里；**2 个武器槽仍委托 `WeaponHolder`**（`Loadout.weapons`
+; 由 `player.gd::_ready()` 注入），本节点**不存第二份武器**。
+[node name="Loadout" type="Node" parent="."]
+script = ExtResource("13_loadout")
+
+[node name="Inventory" type="Node" parent="."]
+script = ExtResource("14_inventory")

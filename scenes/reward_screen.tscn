@@ -1,0 +1,13 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/reward_screen.gd" id="1_reward"]
+
+; 奖励箱界面（task-78 / Design/27 §4）。由 `game.gd::open_chest()` 实例化在一个
+; `process_mode = ALWAYS` 的 CanvasLayer 里（**复用 C25 暂停的冻结通路**），
+; 不是 `App.goto()` 切过去的独立场景 —— 切场景会把关卡一起销毁。
+[node name="RewardScreen" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("1_reward")

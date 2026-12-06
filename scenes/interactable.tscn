@@ -1,0 +1,26 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/actors/interactable.gd" id="1_inter"]
+
+; 交互半径 = 判定半径（与 WeaponPickup/ItemPickup 同口径，见 interactable.gd 头注释）。
+[sub_resource type="CircleShape2D" id="CircleShape2D_inter"]
+radius = 28.0
+
+; 交互物（task-78 / `Design/27 §5`）：**一个场景三种用途** —— 商人 / 铁匠 / 奖励箱
+; 三个实例各带自己的 `kind` 与 `display_texture`（⛔ 不建三个近乎重复的场景）。
+; ⚠ 不是敌人：不进 `enemies_alive`、不接 `_on_enemy_died()`；
+;    `monitoring = false` + 层/掩码全 0 ⇒ 它只是一块"位置标记"，命中判定由
+;    `game.gd::try_pickup()` 按 `pickup_radius` 的距离算（与拾取物一字同款）。
+[node name="Interactable" type="Area2D"]
+collision_layer = 0
+collision_mask = 0
+monitoring = false
+monitorable = false
+script = ExtResource("1_inter")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_inter")
+
+; 单帧静态贴图，centered = true（与敌人 `Visual/Body` 同款的画布中心对齐口径）。
+; `display_texture` 由实例传（商人 / 铁匠 48×48、本体高 44；箱子 48×48、本体高 30）。
+[node name="Body" type="Sprite2D" parent="."]
