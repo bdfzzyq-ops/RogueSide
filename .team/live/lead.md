@@ -1,5 +1,5 @@
 status: done
-task: 把项目发到 GitHub（用户原话「将本项目发到github上」）
-at: 2026-12-06 19:30
+task: 全量备份到 GitHub（用户「上传到github备份，我可能要失去所有本地数据」）
+at: 2026-12-14 16:40
 role: lead
-note: 仓库已上线 https://github.com/bdfzzyq-ops/RogueSide（PUBLIC，main，账号 bdfzzyq-ops）。① `.gitignore` 重写：排除 `.godot/`、`build/`（exe 118 MB）、`.team/tools/*.log`（827 个 / 68 MB）、`AI-raw/`、`.env.local`、`*.bak*`、`Record/`（→ `Design/` 的目录联接，防重复提交）。② 首提交 `3caca7d` 2796 文件 / 31.9 MB；README 重写 `c924010`（章节对齐 `project.godot`：16 输入动作、640×360、主场景 `res://scenes/main_menu.tscn`；测试口径按实测 29 组 / 3085 项）。③ 收尾：13 个 `*.bak` 取消跟踪 + `Record/` 取消跟踪 ⇒ 2753 文件 / 2 commits；`git rev-parse HEAD` 与 `origin/main` 一致。④ 仓库元信息：description + topics（godot / godot4 / roguelike / pixel-art / top-down / gamedev）。⑤ `gh` 用便携版 `%LOCALAPPDATA%\Programs\gh\bin\gh.exe`（未走 winget、未进 PATH），登录态复用既有 keyring。库内无 `.env.local` / `AI-raw/` / `build/` / 日志。未出包（D-331）。落档 `.team/HANDOFF.md`。
+note: 私有仓库 https://github.com/bdfzzyq-ops/RogueSide-Backup + Release v2026-12-14-1 四个资产已上传并逐个 sha256 比对一致：全量 zip 140.4 MB / 5201 项（含 build 的 118 MB exe、`.env.local` 真 key、`.team` 827 个日志）、出包 zip 49.3 MB、公开仓库 git bundle 18.7 MB（演习 clone 出 HEAD=197ea0a/3 commit/2753 文件）、Godot 存档 10.7 MB。口径：exe 超 100 MB 硬限进不了 git ⇒ 只能 Release；`.env.local` 不进任何 git 历史。恢复步骤写进私有仓库 README + `.team/HANDOFF.md` §五。

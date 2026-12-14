@@ -58,3 +58,26 @@ git add -A; git commit -m "<说明>"; git push origin main
 - 引用任何数字前先看文件 mtime；写入前重读目标文件；`.team/STATE|BOARD|INTERFACE|DECISIONS` 组长独占写。
 - 出包按 D-331：用户不点名就不打。
 - ⚠ **`Record/` 是 → `Design/` 的目录联接**：已进 `.gitignore`，别再用 `git add Record/...` 把它加回来。
+
+## 五、备份与恢复（2026-12-14，用户「我可能要失去所有本地数据」）
+
+**备份已挂在 GitHub 私有仓库**：<https://github.com/bdfzzyq-ops/RogueSide-Backup>（private）
+Release `v2026-12-14-1` 四个资产（本地 sha256 已与 GitHub digest 逐个比对一致）：
+
+| 资产 | 大小 | 内容 |
+| --- | --- | --- |
+| `RogueSide-full-2026-12-14.zip` | 140.4 MB / 5201 项 | **全量**：源码 + 场景 + 测试 + `assets/` + `AI-raw/` + `AI-post/` + `Design/` + `原图-*` + `.team/`（含 827 个测试日志）+ `build/`（含 118 MB exe）+ `tools/` + **`.env.local`（PixelLab key 真值）** |
+| `RogueSide-demo-win64.zip` | 49.3 MB | 可直接运行的出包 |
+| `RogueSide-public-197ea0a.bundle` | 18.7 MB | 公开仓库完整 git 历史（`git clone <bundle>` 已演习：HEAD=`197ea0a…`、3 commit、2753 文件） |
+| `RogueSide-saves-2026-12-14.zip` | 10.7 MB | Godot 存档 `%APPDATA%\Godot\app_userdata\RogueSide`（save/settings + 备份 + 损坏样本） |
+
+**为什么这么切**：`build/RogueSide-demo.exe` 118 MB 超 GitHub 单文件 100 MB 硬限 ⇒ 进不了 git，只能走 Release；
+`.env.local` 绝不进 git（密钥进历史就擦不掉）⇒ 只放在私有仓库的 Release 资产里。
+
+**恢复（新机器）**：`Expand-Archive` 全量 zip 到 `D:\Project\Game` → `git init` + `remote add origin` + `fetch` + `reset --hard origin/main` →
+`& 'D:\Godot\Godot_console.exe' --headless --path 'D:\Project\Game' --import`（新增 `class_name` 后必须扫，见 D-38）→ 跑 `res://tests/auto_test.tscn` 确认。
+存档解压回 `%APPDATA%\Godot\app_userdata\`。详版步骤见私有仓库 `README.md`。
+
+**打包口径**：`tar.exe -a -c -f ... -C D:\Project\Game --exclude=.git --exclude=.godot --exclude=Record --exclude=.dsh-im .`
+（排 `.git`/`.godot` 缓存、排 `Record/` 目录联接防重复；无 7z，只用系统 tar；中文名解压验证正常，`.env.local` 与 `main_menu.tscn` 哈希逐个一致）。
+**未备份**：`.godot/`（`--import` 重建）、Godot 编辑器缓存。`D:\Project` 下其它工程（ComfyUI 17.8 GB、whale-voice 19.5 GB 等）远超 GitHub 容量，不在本次范围。
